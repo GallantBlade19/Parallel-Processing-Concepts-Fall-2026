@@ -1,339 +1,163 @@
-# MIMIC-IV-Style Data Sorting Benchmarks
-## CPU Baseline and GPU Implementations
+# GPU-Accelerated Optimization for Large-Scale Clinical Data Analysis
 
-### 1. Project Overview
+## Overview
 
-This project contains Python programs designed to benchmark sorting performance on synthetic, MIMIC-IV-style clinical datasets. The programs compare a serial CPU implementation using pandas with a GPU implementation using NVIDIA RAPIDS cuDF.
+This project is part of undergraduate research at Middle Tennessee State University (MTSU). The purpose of this research is to compare the performance of serial CPU sorting, multiprocessing CPU sorting, and GPU sorting when working with large-scale clinical data.
 
-The purpose of these benchmarks is to measure the time required to sort datasets of different sizes by selected columns and to examine the performance differences between CPU-based and GPU-based sorting.
+The datasets being used are synthetic datasets based on the structure of MIMIC-IV. Each method of sorting is tested across multiple dataset sizes and data types to determine how they affect sort time, total execution time, and memory usage.
 
-The project contains seven sorting programs. Each program follows the same general structure, but the programs may sort by different columns, use different data types, or process different dataset sizes.
+## Sorting Implementations
 
-### 2. Included Files
+### Serial CPU
 
-The ZIP archive should contain this README, all seven Python sorting programs, and all CSV datasets required by those programs.
+The serial CPU version reads the entire dataset into a pandas dataframe, cleans the data, sorts it using `.sort_values()`, and writes the sorted dataframe to an output csv file. This version is used as the baseline when comparing the performance of the two parallelized versions.
 
-The files fall into three categories:
+### Multiprocessing CPU
 
-- **CPU sorting programs:** Use pandas to sort data on the CPU in chunks, write intermediate sorted chunks to temporary CSV files, and merge the chunks using Python's `heapq.merge`.
-- **GPU sorting programs:** Use NVIDIA RAPIDS cuDF to sort data on the GPU.
-- **Input datasets:** Synthetic CSV files containing MIMIC-IV-style clinical data used for benchmarking.
+The multiprocessing CPU version splits the dataset into chunks and distributes the chunks amongst multiple worker processes. Each worker independently reads, cleans, and sorts its respective chunk before writing it to a temporary csv file. Once all workers have finished, the temporary files are merged serially using `heapq.merge()` to create a single sorted output file.
 
-The programs may also generate timing CSV files, sorted output files, and temporary chunk files during execution.
+The number of workers and the target chunk size can be adjusted within the program.
 
-Before running a program, check its input filename and sorting column to ensure that they match the intended dataset and benchmark.
+### GPU
 
-### 3. System Requirements
+The GPU version uses RAPIDS cuDF rather than pandas, allowing for the reading, manipulation, and sorting of the dataframe using the GPU. CuPy is used to synchronize the GPU before and after sorting to ensure accurate time measurements. RAPIDS Memory Manager (RMM) is used to track GPU memory allocations throughout the execution of the program.
 
-#### CPU implementations
+## Datasets
 
-The CPU programs require:
+The following dataset sizes are used throughout the research:
+
+- 100,000 rows
+- 500,000 rows
+- 1 million rows
+- 5 million rows
+- 10 million rows
+- 30 million rows
+
+Each dataset is sorted by three different columns representing three different data types:
+
+| Data Type | Column | Dataset Description |
+|---|---|---|
+| Integer | `anchor_age` | Patient age |
+| Float | `lab_value` | Laboratory measurement |
+| String | `medication` | Medication name |
+
+All datasets contain synthetic data and do not contain actual patient information.
+
+## Requirements
+
+### CPU Requirements
 
 - Python 3
 - pandas
-- A compatible operating system
-- Sufficient disk space for the input dataset and temporary files
+- psutil
 
-The CPU programs use standard Python libraries, including `os`, `heapq`, `time`, and `csv`, in addition to pandas.
+The required external libraries can be installed using:
 
-Install pandas if it is not already available:
+`pip install pandas psutil`
 
-```bash
-python -m pip install pandas
-```
+The CPU versions also make use of several libraries included with Python, such as multiprocessing, heapq, threading, tempfile, csv, os, io, math, and time.
 
-#### GPU implementations
+### GPU Requirements
 
-The GPU programs require:
-
-- An NVIDIA GPU supported by the installed RAPIDS release
-- Compatible NVIDIA drivers and CUDA support
+- NVIDIA CUDA-compatible GPU
 - Python 3
-- NVIDIA RAPIDS cuDF
+- RAPIDS cuDF
 - CuPy
-- Sufficient GPU memory for the dataset being processed
+- RAPIDS Memory Manager (RMM)
+- psutil
+- Compatible NVIDIA drivers and CUDA environment
 
-The GPU programs use cuDF for GPU-based data processing and CuPy to synchronize GPU operations when measuring execution time.
+For Windows users, the GPU programs are intended to be run through WSL2 (Windows Subsystem for Linux). VS Code with the WSL extension can be used to access and run the programs.
 
-**Windows users must run the GPU programs through WSL (Windows Subsystem for Linux), preferably using Visual Studio Code with its WSL extension.** Running the scripts directly in a standard Windows Python environment is not the intended configuration.
-
-GPU software versions must be compatible with one another and with the installed NVIDIA drivers. Follow the official RAPIDS installation instructions to select a supported environment:
+Installation instructions for RAPIDS can be found at:
 
 https://docs.rapids.ai/install/
 
-### 4. Setting Up the Environment
+## Running the Programs
 
-#### A. Windows users: CPU benchmarks
+Before running any of the programs, the configuration section at the beginning of the program should be adjusted to match the dataset being used.
 
-CPU benchmarks can be run from Windows using a compatible Python installation and terminal, including the VS Code terminal.
+The following variables should be checked:
 
-1. Extract the ZIP archive into a folder.
-2. Open that folder in Visual Studio Code.
-3. Install Python if necessary and ensure that the Python extension is available.
-4. Open a terminal in the project folder.
-5. Install pandas if necessary.
-6. Run the desired CPU program.
+- `input_file`: Path to the input dataset.
+- `output_file`: Name of the sorted output file.
+- `sort_by`: Column of the dataset being sorted.
+- `sorttimeTakenfile`: File in which sorting times are recorded.
+- `TotaltimeTakenfile`: File in which total execution times are recorded.
+- `memoryUsedfile`: File in which memory measurements are recorded.
 
-#### B. Windows users: GPU benchmarks through WSL
+Make sure to use the corresponding integer, float, or string version of the program, as the data cleaning and merging operations differ depending on the data type being sorted.
 
-GPU benchmarks must be run inside a Linux environment using WSL.
+For the multiprocessing version, the following variables can also be adjusted:
 
-1. Install and configure WSL with a supported Linux distribution, such as Ubuntu.
-2. Install the appropriate NVIDIA Windows driver with WSL GPU support. Follow NVIDIA's official instructions: https://docs.nvidia.com/cuda/wsl-user-guide/
-3. Install Visual Studio Code and its **WSL extension**.
-4. Open the project folder from the WSL environment. The extracted files must be accessible from Linux.
-5. Set up a compatible Python environment with RAPIDS cuDF and CuPy.
-6. Open a VS Code terminal connected to WSL.
-7. Verify that the environment can import `cudf` and `cupy` and that GPU access is working.
-8. Run the desired GPU program from the WSL terminal.
+- `NUM_WORKERS`: Number of worker processes being used.
+- `TARGET_CHUNK_MB`: Target size of each chunk in MiB.
 
-Do not assume that packages installed in Windows Python are automatically available in WSL. The Linux environment needs its own compatible packages.
+Once the configuration has been adjusted, the program can be run using:
 
-#### C. Linux users
+`python filename.py`
 
-Linux users can run the CPU programs using Python and pandas. GPU programs additionally require a supported NVIDIA GPU, compatible drivers, and a correctly configured RAPIDS/CuPy environment.
+Replace `filename.py` with the name of the program being tested.
 
-### 5. Preparing the Programs
+## Measurements
 
-Before executing a program, inspect the configuration variables near the beginning of the script.
+Each program records measurements in separate csv files. Measurements are appended to these files, allowing for multiple trials to be run without overwriting previous results.
 
-| Variable | Purpose |
-|---|---|
-| `input_file` | Name or path of the input CSV dataset |
-| `output_file` | Output filename for the GPU-sorted dataset |
-| `sort_by` | Column used as the sorting key |
-| `SIZE` | Number of rows read per chunk in the CPU implementation |
-| `timeTakenfile` | CPU timing output file for the measured sorting operation |
-| `TotaltimeTakenfile` | CPU timing output file for the complete program execution |
+### Serial CPU Measurements
 
-Not every variable appears in every program. GPU programs and CPU programs have different output and timing configurations.
+- Sort time
+- Total execution time
+- Input file size
+- Dataframe memory usage
+- Baseline process RAM
+- Peak process RAM
+- Successful execution
 
-#### Input file paths
+### Multiprocessing CPU Measurements
 
-The CPU example uses a relative path:
+- Wall-clock span between the first worker beginning its sort and the last worker finishing its sort
+- Combined individual worker sort times
+- Total time spent in the parallel portion of the program
+- Merge time
+- Total execution time
+- Input file size
+- Baseline process RAM
+- Combined peak process RAM
+- Number of workers and target chunk size
+- Successful execution
 
-```python
-input_file = 'mimic_style_synthetic_30m.csv'
-```
+### GPU Measurements
 
-This means Python looks for the CSV in the current working directory.
+- Sort time
+- Total execution time
+- Input file size
+- Dataframe memory usage
+- Baseline process RAM
+- Peak process RAM
+- Peak RMM memory allocations
+- Current RMM memory allocations
+- Successful execution
 
-The GPU example uses an absolute Linux path:
+All time measurements are recorded in seconds, and all memory measurements are recorded in GiB unless otherwise specified.
 
-```python
-input_file = "/home/daigl/MIMIC-IV GPU Research/mimic_style_synthetic_500k.csv"
-```
+## Results
 
-This path is specific to the original development environment. **It must be changed to the actual location of the dataset in the reader's WSL environment.**
+The results of this research show that GPU sorting provides the greatest speedup when working with larger datasets. While the multiprocessing CPU version did not provide nearly as much of a speedup in total execution time, it did provide benefits in terms of memory usage when working with the largest datasets.
 
-For example, if the dataset is in the same directory from which the program is run, the path can be changed to:
+The results also demonstrate the importance of taking into account the overhead associated with parallelization, including memory allocation, data movement, reading and writing files, and merging the results of parallel work.
 
-```python
-input_file = "mimic_style_synthetic_500k.csv"
-```
+## Future Work
 
-The program must be run from the directory containing the dataset for this relative path to work.
+- Further optimization of the multiprocessing and merging processes.
+- Testing with different numbers of workers and chunk sizes.
+- Testing using actual MIMIC-IV datasets.
+- Further investigation into GPU memory usage and hardware limitations.
+- Exploration of additional methods of parallelization.
 
-#### Sorting column
+## Author
 
-The `sort_by` variable specifies which column will be sorted. For example:
+JP Daigle
 
-```python
-sort_by = 'lab_value'
-```
+Middle Tennessee State University
 
-Other programs may use different columns, such as `anchor_age` or `medication`.
-
-The selected column must exist in the input CSV. When changing the dataset or sorting column, ensure that the program's missing-value handling is appropriate for that column's data type.
-
-### 6. Running the CPU Benchmarks
-
-The CPU implementation uses pandas to read a large CSV dataset in chunks rather than loading the entire dataset into memory at once.
-
-For each chunk, the program:
-
-1. Reads a portion of the input CSV.
-2. Converts the selected sorting column to numeric values when configured to do so.
-3. Handles missing values according to the program's configuration.
-4. Sorts the chunk in ascending order.
-5. Writes the sorted chunk to a temporary CSV file.
-6. Records the time spent processing and sorting the chunk.
-
-After all chunks have been processed, the program uses `heapq.merge` to merge the individually sorted chunks in ascending order.
-
-In the supplied CPU implementation, the merged rows are iterated over but are **not written to a final sorted CSV file**. This is intentional in the current implementation because the benchmark is focused on timing the sorting and merge operations rather than producing a final output dataset.
-
-To run a CPU benchmark, open a terminal in the project directory and execute the relevant script:
-
-```bash
-python float_baseline_cpu_sort.py
-```
-
-Replace `float_baseline_cpu_sort.py` with the actual filename of the desired program.
-
-The CPU program reports timing information in the terminal and appends timing results to its configured CSV files.
-
-#### CPU chunk size
-
-The variable `SIZE` determines the number of rows read per chunk:
-
-```python
-SIZE = 10000
-```
-
-A smaller chunk size reduces the number of rows processed at once but creates more temporary files and increases merge overhead. A larger chunk size reduces the number of chunks but increases the memory required to process each chunk.
-
-For consistent benchmarks, use the intended chunk size for each experiment and document any changes.
-
-#### CPU temporary files
-
-During execution, the CPU program creates temporary files named similarly to:
-
-```text
-temp_chunk_file0.csv
-temp_chunk_file1.csv
-temp_chunk_file2.csv
-```
-
-The program attempts to remove these temporary files in its cleanup section after processing finishes. If execution is interrupted, temporary files may remain and can be removed manually after confirming that they are no longer needed.
-
-### 7. Running the GPU Benchmarks
-
-The GPU implementation uses cuDF to load the CSV into a GPU-compatible DataFrame and sort it by the selected column.
-
-To run a GPU benchmark from the WSL terminal in VS Code:
-
-```bash
-python float_gpu_sort.py
-```
-
-Replace the example filename with the actual name of the GPU program.
-
-The GPU program performs the following operations:
-
-1. Reads the input CSV using cuDF.
-2. Handles missing values in the selected sorting column.
-3. Synchronizes GPU operations before starting the sort timer.
-4. Sorts the DataFrame in ascending order using `sort_values`.
-5. Synchronizes GPU operations again to ensure the sorting work has completed before stopping the timer.
-6. Writes the sorted DataFrame to an output CSV.
-7. Reports the sort time and total measured execution time in the terminal.
-
-#### GPU output
-
-The GPU program writes the sorted dataset to the filename configured in `output_file`, for example:
-
-```python
-output_file = "float_gpu_sorted_500k.csv"
-```
-
-The output is written with `index=False`, so the pandas-style DataFrame index is not added as an extra column. The supplied code requests a CSV write chunk size of 100,000 rows.
-
-The GPU timing results are printed in the terminal. In the supplied implementation, they are not automatically appended to a timing CSV file.
-
-#### GPU memory requirements
-
-The current GPU implementation reads the complete CSV into a cuDF DataFrame before sorting it. Writing the sorted output in chunks does not make the initial input loading or sorting operation out-of-core.
-
-Consequently, the input data, intermediate sorting allocations, and other GPU operations must fit within the available GPU memory. A dataset that works with the CPU implementation may exceed GPU memory limits.
-
-If a dataset fails because of insufficient GPU memory, use a smaller dataset or develop a separate out-of-core GPU implementation. The current GPU program should not be assumed to support datasets larger than GPU memory simply because it writes the output in chunks.
-
-### 8. Understanding the Timing Results
-
-The CPU and GPU programs measure different parts of their execution, so it is important to distinguish the reported timing values.
-
-#### CPU timing values
-
-The CPU implementation records two timing measurements.
-
-- **Sorting and merge time:** The sum of the time spent processing and sorting individual chunks, plus the time spent merging the sorted chunks. The supplied program records this in `timeTakenfile`.
-- **Total execution time:** The elapsed time for the overall script, including work outside the primary sorting and merge measurements. The supplied program records this in `TotaltimeTakenfile`.
-
-The primary CPU timing is calculated as:
-
-`(total_chunk_time + merge_total_time) * 1e-9`
-
-The conversion from nanoseconds to seconds is necessary because the CPU implementation uses `time.perf_counter_ns()`.
-
-Note that the CPU timing excludes the time spent writing each sorted chunk to its temporary file, but the total execution time includes that work.
-
-#### GPU timing values
-
-The GPU implementation reports:
-
-- **GPU sort time:** The measured interval surrounding the cuDF sorting operation, with GPU synchronization before and after the operation.
-- **GPU total time:** The measured elapsed time from the beginning of the program's timed workflow through the output-writing stage and final synchronization.
-
-Both values are reported in seconds. The total time includes loading and preparing the dataset, sorting, and writing the output, along with other operations inside the timed interval.
-
-The total time is not simply the sort time because it includes additional work.
-
-#### Important comparison limitation
-
-The CPU and GPU timing measurements are not perfectly equivalent in their current form. The CPU's primary sorting measurement includes chunk sorting and merging, whereas the GPU's sort measurement covers one in-memory cuDF sort. The total execution measurements also reflect different workflows.
-
-For a rigorous comparison, report both sorting time and total elapsed time, clearly define the operations included in each measurement, and avoid presenting unlike timing measurements as if they measure exactly the same work.
-
-### 9. Missing Values and Data Types
-
-The supplied programs handle missing values differently.
-
-The example CPU program converts the sorting column to numeric values and replaces missing or invalid values with positive infinity:
-
-```python
-chunk[sort_by] = pd.to_numeric(
-    chunk[sort_by], errors='coerce'
-).fillna(float('inf'))
-```
-
-The example GPU program replaces missing values in its selected column with `-1.0`:
-
-```python
-df[sort_by] = df[sort_by].fillna(-1.0)
-```
-
-For ascending numeric sorting, these choices place missing values in different positions: positive infinity sorts after ordinary finite values, while `-1.0` sorts before values greater than `-1.0`.
-
-This difference may affect the sorted output and can influence the interpretation of a benchmark comparison. To make a direct CPU-versus-GPU comparison fair, use equivalent missing-value handling in both implementations, taking care that the chosen replacement does not conflict with legitimate data values.
-
-Different data types may also affect sorting performance. Sorting numeric values, strings, and integers can produce different results in terms of execution time and memory usage. Ensure that the corresponding CPU and GPU tests use equivalent datasets, sorting columns, and data-cleaning rules.
-
-### 10. Benchmarking Recommendations
-
-For reliable benchmark results:
-
-1. Use the same input dataset for the CPU and GPU tests being compared.
-2. Use the same sorting column and ascending/descending order.
-3. Apply equivalent missing-value handling and data-type conversion.
-4. Keep the dataset size consistent between the two implementations.
-5. Run multiple trials and record each result.
-6. Compare both sorting time and total elapsed time.
-7. Document the CPU, GPU, memory capacity, software versions, and relevant configuration settings.
-8. Avoid running other resource-intensive tasks during measurements.
-9. Confirm that the GPU is performing the work and that GPU synchronization is included where necessary.
-10. Keep the benchmark configuration consistent across repeated trials.
-
-The current CPU example uses a 30-million-row input, while the GPU example uses a 500,000-row input. These are configuration examples, not directly comparable benchmark runs. Change the input paths and settings so that both implementations process the same dataset before comparing their performance.
-
-### 11. Troubleshooting
-
-| Problem | Possible solution |
-|---|---|
-| `FileNotFoundError` | Check the input filename, current working directory, and file path. |
-| `ModuleNotFoundError: No module named 'pandas'` | Install pandas in the Python environment being used. |
-| `ModuleNotFoundError: No module named 'cudf'` | Configure a supported RAPIDS environment in WSL or Linux. |
-| `ModuleNotFoundError: No module named 'cupy'` | Install a compatible CuPy version in the GPU environment. |
-| GPU not detected | Check NVIDIA driver compatibility, WSL GPU support, and the RAPIDS environment. |
-| GPU out-of-memory error | Try a smaller dataset or implement a separate out-of-core GPU workflow. |
-| Sorting-column error | Verify that the selected column exists in the input CSV and that the missing-value operation supports its data type. |
-| Unexpected timing differences | Check the dataset size, data type, chunk size, missing-value handling, and measured code sections. |
-| Temporary CPU files remain | Remove leftover temporary chunk files after confirming that no benchmark is still using them. |
-
-### 12. Summary
-
-These programs provide a foundation for evaluating CPU and GPU sorting performance on synthetic clinical-style datasets. The CPU implementation uses chunked pandas processing and a merge operation to handle larger datasets without loading the complete dataset into memory at once. The GPU implementation uses cuDF to perform an in-memory GPU sort.
-
-The seven programs share a common benchmarking structure but may use different sorting columns, data types, and dataset sizes. Before running a test, verify the configuration and ensure that the CPU and GPU versions use comparable inputs and data-cleaning rules.
-
-The results can then be used to investigate how dataset size, data type, and implementation strategy affect sorting performance.
+Department of Computer Science
